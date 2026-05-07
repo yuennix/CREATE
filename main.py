@@ -1103,6 +1103,30 @@ DOMAIN_PASSWORD_VERIFIED = False
 CUSTOM_DOMAINS = ["weyn.store", "jhames.shop", "jakulan.site"]
 DOMAIN_PASSWORD = "yuennix"
 
+# ====================== IMAP CONFIG FOR CUSTOM DOMAINS ======================
+# These are the catch-all mailbox credentials for each custom domain.
+# All emails sent to *@weyn.store, *@jhames.shop, *@jakulan.site arrive here.
+# imap_host: usually "mail.{domain}" for cPanel hosting
+# imap_user: the catch-all inbox email address (e.g. "admin@weyn.store")
+# imap_pass: the mailbox password (change if different from DOMAIN_PASSWORD)
+CUSTOM_DOMAIN_IMAP = {
+    "weyn.store": {
+        "imap_host": "mail.weyn.store",
+        "imap_user": "admin@weyn.store",
+        "imap_pass": DOMAIN_PASSWORD,
+    },
+    "jhames.shop": {
+        "imap_host": "mail.jhames.shop",
+        "imap_user": "admin@jhames.shop",
+        "imap_pass": DOMAIN_PASSWORD,
+    },
+    "jakulan.site": {
+        "imap_host": "mail.jakulan.site",
+        "imap_user": "admin@jakulan.site",
+        "imap_pass": DOMAIN_PASSWORD,
+    },
+}
+
 def generate_natural_email(firstname, lastname, domain):
     """Generate a natural-looking email based on the account's real name."""
     fn  = re.sub(r'[^a-zA-Z]', '', firstname).lower()
@@ -1377,16 +1401,121 @@ def _extract_token(patterns, text):
     return ""
 
 
-def get_temp_code(email, timeout_secs=75):
-    """Poll custom domain webmail endpoints every 3s to get FB's 5-8 digit confirmation code."""
+def _poll_imap_inbox(to_addr, imap_host, imap_user, imap_pass, timeout_secs=90):
+    """
+    Poll a catch-all IMAP mailbox for a Facebook confirmation email sent to to_addr.
+    Returns the full email body (HTML or text) or None if not found within timeout.
+    Works with cPanel/shared hosting — connects to mail.{domain}:993 by default.
+    """
+    import imaplib
+    import email as _email_lib
+    from email.header import decode_header as _dh
+
+    deadline = time.time() + timeout_secs
+    # Try common IMAP host variants
+    hosts_to_try = [imap_host, f"mail.{imap_host.replace('mail.', '')}", imap_host.replace('mail.', '')]
+    hosts_to_try = list(dict.fromkeys(hosts_to_try))  # dedupe while preserving order
+
+    while time.time() < deadline:
+        for host in hosts_to_try:
+            for port, use_ssl in [(993, True), (143, False)]:
+                try:
+                    if use_ssl:
+                        conn = imaplib.IMAP4_SSL(host, port, timeout=15)
+                    else:
+                        conn = imaplib.IMAP4(host, port)
+                    conn.login(imap_user, imap_pass)
+                    conn.select("INBOX")
+
+                    # Search for Facebook emails
+                    search_criteria = [
+                        '(FROM "facebook")',
+                        '(SUBJECT "confirmation")',
+                        '(SUBJECT "confirm")',
+                        '(SUBJECT "registration")',
+                        'ALL',
+                    ]
+                    for criteria in search_criteria:
+                        try:
+                            _, data = conn.search(None, criteria)
+                            ids = data[0].split() if data[0] else []
+                            # Check most recent first
+                            for num in reversed(ids[-20:]):
+                                try:
+                                    _, msg_data = conn.fetch(num, '(RFC822)')
+                                    raw = msg_data[0][1]
+                                    msg = _email_lib.message_from_bytes(raw)
+
+                                    # For catch-all: confirm email is TO our registered address
+                                    to_header = msg.get('To', '').lower()
+                                    from_header = msg.get('From', '').lower()
+                                    subj = msg.get('Subject', '').lower()
+
+                                    is_fb = 'facebook' in from_header or 'facebook' in subj or 'confirm' in subj or 'registration' in subj
+                                    is_ours = to_addr.lower() in to_header or not to_header  # accept if TO header missing (some servers strip it)
+
+                                    if is_fb and is_ours:
+                                        body = ''
+                                        if msg.is_multipart():
+                                            for part in msg.walk():
+                                                ct = part.get_content_type()
+                                                if ct in ('text/plain', 'text/html'):
+                                                    try:
+                                                        body += part.get_payload(decode=True).decode('utf-8', errors='ignore')
+                                                    except Exception:
+                                                        pass
+                                        else:
+                                            try:
+                                                body = msg.get_payload(decode=True).decode('utf-8', errors='ignore')
+                                            except Exception:
+                                                body = str(msg.get_payload())
+                                        if body:
+                                            conn.logout()
+                                            return body
+                                except Exception:
+                                    continue
+                        except Exception:
+                            continue
+                    conn.logout()
+                    break  # Connected OK — just no matching email yet, don't retry other ports
+                except Exception:
+                    continue  # try next host/port combo
+        time.sleep(5)
+    return None
+
+
+def get_temp_code(email, timeout_secs=90):
+    """
+    Poll custom domain inbox for FB's confirmation code.
+    Uses IMAP for known custom domains (weyn.store, jhames.shop, jakulan.site).
+    Falls back to HTTP webmail endpoints for unknown domains.
+    """
     login  = email.split('@')[0].lower()
     domain = email.split('@')[1].lower() if '@' in email else ''
-    sess   = requests.Session()
-    heads  = {
-        "user-agent": (
-            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36"
-        ),
+
+    # Use IMAP for known custom domains — most reliable method
+    if domain in CUSTOM_DOMAIN_IMAP:
+        cfg  = CUSTOM_DOMAIN_IMAP[domain]
+        body = _poll_imap_inbox(
+            to_addr=email,
+            imap_host=cfg['imap_host'],
+            imap_user=cfg['imap_user'],
+            imap_pass=cfg['imap_pass'],
+            timeout_secs=timeout_secs,
+        )
+        if body:
+            link = _extract_fb_confirm_link(body)
+            if link:
+                return link  # caller can handle links too
+            code = _extract_fb_confirm_code(body)
+            if code:
+                return code
+        return None
+
+    # Fallback: HTTP webmail endpoints for unknown/generic domains
+    sess  = requests.Session()
+    heads = {
+        "user-agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36",
         "accept": "text/html,*/*;q=0.9",
         "accept-language": "en-US,en;q=0.9",
     }
@@ -1411,29 +1540,44 @@ def get_temp_code(email, timeout_secs=75):
     return None
 
 
-def confirm_id(mail, uid, otp, fresh_data, ses):
+def save_result(uid, password, cookie):
+    """Save confirmed account details to file."""
+    try:
+        with open('confirmed_accounts.txt', 'a') as f:
+            f.write(f"UID: {uid} | PASS: {password} | COOKIE: {cookie}\n")
+    except Exception:
+        pass
+    try:
+        with open('/sdcard/Confirmed_Accounts.txt', 'a') as f:
+            f.write(f"UID: {uid} | PASS: {password} | COOKIE: {cookie}\n")
+    except Exception:
+        pass
+
+
+def confirm_id(mail, uid, otp, data, ses, password=''):
     """Submit confirmation code to FB's confirmation_cliff endpoint."""
     try:
-        src      = str(fresh_data)
-        fb_dtsg  = _extract_token([
+        src     = str(data)
+        fb_dtsg = _extract_token([
             r'"token":"([^"]+)"',
             r'name="fb_dtsg" value="([^"]+)"',
             r'\["DTSGInitData"[^\]]*\],\{"token":"([^"]+)"',
         ], src)
-        jazoest  = _extract_token([
+        jazoest = _extract_token([
             r'name="jazoest" value="(\d+)"',
             r'"jazoest":"(\d+)"',
         ], src)
-        lsd      = _extract_token([
+        lsd     = _extract_token([
             r'name="lsd" value="([^"]+)"',
             r'"LSD",\[\],\{"token":"([^"]+)"\}',
             r'"lsd":"([^"]+)"',
         ], src)
-        rev      = _extract_token(
+        rev     = _extract_token(
             [r'"client_revision":(\d+)', r'"server_revision":(\d+)'], src
         ) or "1015920645"
 
-        params  = {
+        url    = "https://m.facebook.com/confirmation_cliff/"
+        params = {
             'contact': mail,
             'type': 'submit',
             'is_soft_cliff': 'false',
@@ -1444,11 +1588,7 @@ def confirm_id(mail, uid, otp, fresh_data, ses):
             'fb_dtsg': fb_dtsg,
             'jazoest': jazoest,
             'lsd': lsd,
-            '__dyn': (
-                '7xeUmwlEnwn8K2WnFwn84a2i5U4e1Fx-ewSwAyUrxCG2O1aDxu2e0GE8'
-                'xojxi3-4UABwrUmwlE8G-1-2h1px-0nE7i2i3iaohx2-0gKGq326EheV5'
-                'mxvumFoqmCFoqm_9U9U2Jy5mzU'
-            ),
+            '__dyn': '7xeUmwlEnwn8K2WnFwn84a2i5U4e1Fx-ewSwAyUrxCG2O1aDxu2e0GE8xojxi3-4UABwrUmwlE8G-1-2h1px-0nE7i2i3iaohx2-0gKGq326EheV5mxvumFoqmCFoqm_9U9U2Jy5mzU',
             '__csr': '',
             '__req': str(random.randint(4, 12)),
             '__a': '1',
@@ -1461,17 +1601,13 @@ def confirm_id(mail, uid, otp, fresh_data, ses):
         }
         post_headers = {
             'User-Agent': FB_LITE_UA,
-            'Accept': (
-                'text/html,application/xhtml+xml,application/xml;q=0.9,'
-                'image/avif,image/webp,image/apng,*/*;q=0.8,'
-                'application/signed-exchange;v=b3;q=0.7'
-            ),
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
             'Accept-Encoding': 'gzip, deflate, br',
             'Accept-Language': 'en-GB,en-US;q=0.9,en;q=0.8',
             'Cache-Control': 'max-age=0',
             'Content-Type': 'application/x-www-form-urlencoded',
             'Origin': 'https://m.facebook.com',
-            'Referer': 'https://m.facebook.com/confirmemail.php?soft=hjk',
+            'Referer': f'https://m.facebook.com/confirmemail.php?soft=hjk',
             'sec-ch-prefers-color-scheme': 'light',
             'sec-ch-ua': '"Android WebView";v="109", "Chromium";v="109", "Not_A Brand";v="24"',
             'sec-ch-ua-mobile': '?1',
@@ -1487,11 +1623,19 @@ def confirm_id(mail, uid, otp, fresh_data, ses):
             'x-fb-lsd': lsd,
             'x-asbd-id': '129477',
         }
-        ses.post(
-            "https://m.facebook.com/confirmation_cliff/",
-            params=params, data=payload, headers=post_headers,
-            allow_redirects=True, timeout=15
-        )
+        response = ses.post(url, params=params, data=payload, headers=post_headers, allow_redirects=True, timeout=15)
+        if "checkpoint" in str(response.url):
+            pass
+        else:
+            cookie = ";".join([f"{k}={v}" for k, v in ses.cookies.get_dict().items()])
+            print(f"\n{Colors.GREEN}╔{'═'*50}╗{Colors.RESET}")
+            print(f"{Colors.GREEN}║{Colors.YELLOW}  ✓ EMAIL CONFIRMED{' '*31}{Colors.GREEN}║{Colors.RESET}")
+            print(f"{Colors.GREEN}╠{'═'*50}╣{Colors.RESET}")
+            print(f"{Colors.GREEN}║{Colors.WHITE}  UID    {Colors.GREEN}│ {Colors.GREEN}{uid}{' '*(39-len(uid))}{Colors.GREEN}║{Colors.RESET}")
+            print(f"{Colors.GREEN}║{Colors.WHITE}  PASS   {Colors.GREEN}│ {Colors.GREEN}{password}{' '*(39-len(password))}{Colors.GREEN}║{Colors.RESET}")
+            print(f"{Colors.GREEN}║{Colors.WHITE}  COOKIE {Colors.GREEN}│ {Colors.GREEN}{cookie[:35]}...{Colors.GREEN}║{Colors.RESET}")
+            print(f"{Colors.GREEN}╚{'═'*50}╝{Colors.RESET}\n")
+            save_result(uid, password, cookie)
     except Exception:
         pass
 
@@ -1555,9 +1699,11 @@ def _extract_fb_confirm_code(body):
 
 def trigger_email_confirmation(ses, email, uid):
     """
-    For custom domains: instantly trigger FB to resend the confirmation email.
-    No polling. No waiting. Just fires the resend and returns.
-    1secmail domains: nothing — email arrives automatically.
+    For custom domains: trigger FB to send the confirmation email.
+    Strategy: POST the confirmemail form as-is (no injections) — this is
+    exactly what the reference does and what actually triggers FB to send.
+    Then fire backup resend GETs as belt-and-suspenders.
+    1secmail: skip — email arrives on its own.
     """
     try:
         domain = email.split('@')[1].lower() if '@' in email else ''
@@ -1578,24 +1724,24 @@ def trigger_email_confirmation(ses, email, uid):
             'Referer': 'https://m.facebook.com/',
             'x-requested-with': 'com.facebook.lite',
         }
+        _ph = {
+            **_ch,
+            'Origin': 'https://m.facebook.com',
+            'Referer': 'https://m.facebook.com/confirmemail.php?soft=hjk',
+            'Content-Type': 'application/x-www-form-urlencoded',
+        }
 
-        # Fetch confirmemail.php — this triggers FB to send the email to the address
-        try:
-            _cp = ses.get(
-                'https://m.facebook.com/confirmemail.php?soft=hjk',
-                headers=_ch, timeout=12, allow_redirects=True
-            )
-            if _cp.status_code == 200 and len(_cp.text) > 200:
+        # ── Attempt 1: fetch confirmemail.php, POST form as-is ──────────
+        # This exactly matches the reference and is what triggers FB to email.
+        for _url in [
+            'https://m.facebook.com/confirmemail.php?soft=hjk',
+            'https://m.facebook.com/confirmemail.php?soft=1',
+        ]:
+            try:
+                _cp = ses.get(_url, headers=_ch, timeout=12, allow_redirects=True)
+                if _cp.status_code != 200 or len(_cp.text) < 100:
+                    continue
                 soup = BeautifulSoup(_cp.text, 'html.parser')
-                # Follow any Resend link found on the page
-                for a in soup.find_all('a', href=True):
-                    href = a.get('href', '')
-                    if 'resend' in href.lower() or 'resend' in a.get_text('', strip=True).lower():
-                        if not href.startswith('http'):
-                            href = 'https://m.facebook.com' + href
-                        ses.get(href, headers=_ch, timeout=8)
-                        break
-                # POST the form with resend_button injected
                 form = soup.find('form')
                 if form:
                     action = form.get('action', '')
@@ -1603,21 +1749,199 @@ def trigger_email_confirmation(ses, email, uid):
                         action = 'https://m.facebook.com' + action
                     if not action:
                         action = 'https://m.facebook.com/confirmemail.php'
+                    # POST exactly the form fields with no modification
                     fdata = {
                         i.get('name'): i.get('value', '')
                         for i in form.find_all('input') if i.get('name')
                     }
-                    fdata['resend_button'] = 'Resend Email'
-                    fdata['send_button']   = '1'
-                    ses.post(action, data=fdata, headers={
-                        **_ch,
-                        'Origin': 'https://m.facebook.com',
-                        'Referer': 'https://m.facebook.com/confirmemail.php?soft=hjk',
-                        'Content-Type': 'application/x-www-form-urlencoded',
-                    }, timeout=12)
+                    ses.post(action, data=fdata, headers=_ph, timeout=12, allow_redirects=True)
+                    break
+            except Exception:
+                continue
+
+        # ── Attempt 2: direct resend GET endpoints as backup ────────────
+        for _resend in [
+            'https://m.facebook.com/confirmemail.php?send=1',
+            'https://m.facebook.com/confirmemail.php?soft=hjk&resend=1',
+            'https://www.facebook.com/confirmemail.php?send=1',
+        ]:
+            try:
+                ses.get(_resend, headers=_ch, timeout=8, allow_redirects=True)
+            except Exception:
+                continue
+
+    except Exception:
+        pass
+
+
+def _full_email_confirm(ses, email, uid, password=''):
+    """
+    After account creation:
+    - Custom domains (weyn.store etc): fire resend triggers so FB emails the inbox.
+    - 1secmail domains: fire resend triggers + poll inbox + print code in console.
+    """
+    _SECMAIL_DOMAINS = {
+        '1secmail.com', '1secmail.net', '1secmail.org',
+        'wwjmp.com', 'esiix.com', 'xojxe.com', 'yoggm.com',
+    }
+    _domain = email.split('@')[1].lower() if '@' in email else ''
+    _is_secmail = _domain in _SECMAIL_DOMAINS
+
+    _ch = {
+        'User-Agent': FB_LITE_UA,
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Encoding': 'gzip, deflate, br',
+        'Referer': 'https://m.facebook.com/',
+        'x-requested-with': 'com.facebook.lite',
+    }
+    _ph = {
+        **_ch,
+        'Origin': 'https://m.facebook.com',
+        'Referer': 'https://m.facebook.com/confirmemail.php?soft=hjk',
+        'Content-Type': 'application/x-www-form-urlencoded',
+    }
+    _resend_urls = [
+        'https://m.facebook.com/confirmemail.php?send=1',
+        'https://m.facebook.com/confirmemail.php?soft=hjk&send=1',
+        'https://m.facebook.com/confirmemail.php?soft=hjk&resend=1',
+        'https://m.facebook.com/confirmemail.php?soft=1&send=1',
+        'https://www.facebook.com/confirmemail.php?send=1',
+    ]
+
+    import threading as _th2
+    import concurrent.futures as _cf2
+
+    def _fire_resends():
+        """Fire ALL resend URLs simultaneously in parallel — completes in ~5s max."""
+        def _hit(u):
+            try:
+                ses.get(u, headers={**_ch, 'Referer': 'https://m.facebook.com/confirmemail.php'},
+                        timeout=6, allow_redirects=True)
+            except Exception:
+                pass
+        with _cf2.ThreadPoolExecutor(max_workers=len(_resend_urls)) as _ex:
+            _ex.map(_hit, _resend_urls)
+
+    def _form_post_trigger():
+        """Visit confirmemail.php, extract form, POST it — tells FB to send the email."""
+        for _url in [
+            'https://m.facebook.com/confirmemail.php?soft=hjk',
+            'https://m.facebook.com/confirmemail.php',
+            'https://m.facebook.com/confirmemail.php?soft=1',
+        ]:
+            try:
+                _cp = ses.get(_url, headers=_ch, timeout=8, allow_redirects=True)
+                if _cp.status_code == 200 and len(_cp.text) > 100:
+                    soup = BeautifulSoup(_cp.text, 'html.parser')
+                    form = soup.find('form')
+                    if form:
+                        action = form.get('action', '')
+                        if action and not action.startswith('http'):
+                            action = 'https://m.facebook.com' + action
+                        if not action:
+                            action = 'https://m.facebook.com/confirmemail.php'
+                        fdata = {i.get('name'): i.get('value', '') for i in form.find_all('input') if i.get('name')}
+                        ses.post(action, data=fdata, headers=_ph, timeout=8, allow_redirects=True)
+                        return True
+            except Exception:
+                continue
+        return False
+
+    _stop_poll = _th2.Event()
+
+    def _run_triggers():
+        """Fire form POST + ALL resend URLs simultaneously, zero delays."""
+        try:
+            all_jobs = [_form_post_trigger] + [
+                (lambda u: (lambda: ses.get(
+                    u,
+                    headers={**_ch, 'Referer': 'https://m.facebook.com/confirmemail.php'},
+                    timeout=6, allow_redirects=True
+                )))(url) for url in _resend_urls
+            ]
+            with _cf2.ThreadPoolExecutor(max_workers=len(all_jobs)) as _ex:
+                _futs = [_ex.submit(fn) for fn in all_jobs]
+                _cf2.wait(_futs, timeout=10)
         except Exception:
             pass
 
+    def _poll_secmail():
+        """Poll 1secmail inbox every 2s. Prints code as soon as it arrives."""
+        _login = email.split('@')[0]
+        _api = 'https://www.1secmail.com/api/v1/'
+        _seen_ids = set()
+        _deadline = time.time() + 150
+        while time.time() < _deadline and not _stop_poll.is_set():
+            try:
+                _r = requests.get(
+                    f"{_api}?action=getMessages&login={_login}&domain={_domain}",
+                    timeout=8
+                )
+                _msgs = _r.json() if _r.status_code == 200 else []
+                for _m in _msgs:
+                    _mid = _m.get('id')
+                    if _mid in _seen_ids:
+                        continue
+                    _seen_ids.add(_mid)
+                    _subj = _m.get('subject', '').lower()
+                    _from = _m.get('from', '').lower()
+                    if not ('facebook' in _from or 'confirm' in _subj or
+                            'registration' in _subj or 'code' in _subj or 'meta' in _from):
+                        continue
+                    _r2 = requests.get(
+                        f"{_api}?action=readMessage&login={_login}&domain={_domain}&id={_mid}",
+                        timeout=8
+                    )
+                    if _r2.status_code != 200:
+                        continue
+                    _bd = _r2.json()
+                    _body = _bd.get('htmlBody') or _bd.get('body') or _bd.get('textBody') or ''
+                    # Try confirmation link first
+                    _lm = re.search(
+                        r'https://(?:www|m)\.facebook\.com/(?:confirm|r\.php)[^\s"<>\]\\]+',
+                        _body, re.IGNORECASE
+                    )
+                    if _lm:
+                        _link = _lm.group(0).replace('&amp;', '&').rstrip('.')
+                        _el = email[:36]; _ll = _link[:36]
+                        print(f"\n{G}╔{'═'*47}╗")
+                        print(f"{G}║{Y}  ✉  CONFIRM LINK RECEIVED              {G}║")
+                        print(f"{G}╠{'═'*47}╣")
+                        print(f"{G}║{W}  EMAIL {DIM}│{G} {_el}{' '*(37-len(_el))}{G}║")
+                        print(f"{G}║{W}  LINK  {DIM}│{C} {_ll}{' '*(37-len(_ll))}{G}║")
+                        print(f"{G}╚{'═'*47}╝{W}")
+                        _stop_poll.set()
+                        return
+                    # Try numeric code
+                    _codes = re.findall(r'\b([0-9]{5,8})\b', _body)
+                    for _c in _codes:
+                        if not (1900 <= int(_c) <= 2100):
+                            _el = email[:36]
+                            print(f"\n{G}╔{'═'*47}╗")
+                            print(f"{G}║{Y}  ✉  CONFIRMATION CODE RECEIVED         {G}║")
+                            print(f"{G}╠{'═'*47}╣")
+                            print(f"{G}║{W}  EMAIL {DIM}│{G} {_el}{' '*(37-len(_el))}{G}║")
+                            print(f"{G}║{W}  CODE  {DIM}│{Y}  {_c}{' '*(36-len(_c))}{G}║")
+                            print(f"{G}╚{'═'*47}╝{W}")
+                            _stop_poll.set()
+                            return
+            except Exception:
+                pass
+            time.sleep(2)
+        if not _stop_poll.is_set():
+            print(f"{Y}  [!] No code received for {email} within 2.5 min{W}")
+
+    try:
+        if _is_secmail:
+            # Start polling immediately, triggers run in parallel
+            _pt = _th2.Thread(target=_poll_secmail, daemon=True)
+            _pt.start()
+            _run_triggers()
+            _pt.join(timeout=150)
+        else:
+            # Custom domain — just fire triggers, no polling
+            _run_triggers()
     except Exception:
         pass
 
@@ -1864,9 +2188,34 @@ def createfb_method_1():
                         current = done[0]
                         oks.append(uid)
 
-                    # Fire email confirmation instantly in background (outside lock so it doesn't block others)
+                    # ── INSTANT trigger: fire all resend URLs right now, no thread wait ──
+                    import concurrent.futures as _cfi
                     import threading as _th
-                    _t = _th.Thread(target=trigger_email_confirmation, args=(ses, phone, uid), daemon=True)
+                    _instant_urls = [
+                        'https://m.facebook.com/confirmemail.php?send=1',
+                        'https://m.facebook.com/confirmemail.php?soft=hjk&send=1',
+                        'https://m.facebook.com/confirmemail.php?soft=hjk&resend=1',
+                        'https://m.facebook.com/confirmemail.php?soft=1&send=1',
+                        'https://www.facebook.com/confirmemail.php?send=1',
+                    ]
+                    _ih = {
+                        'User-Agent': FB_LITE_UA,
+                        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                        'Accept-Language': 'en-US,en;q=0.9',
+                        'Accept-Encoding': 'gzip, deflate, br',
+                        'Referer': 'https://m.facebook.com/confirmemail.php',
+                        'x-requested-with': 'com.facebook.lite',
+                    }
+                    def _ifire(u):
+                        try:
+                            ses.get(u, headers=_ih, timeout=6, allow_redirects=True)
+                        except Exception:
+                            pass
+                    with _cfi.ThreadPoolExecutor(max_workers=len(_instant_urls)) as _ipool:
+                        _ipool.map(_ifire, _instant_urls)
+
+                    # Background thread handles 1secmail polling + repeat trigger waves
+                    _t = _th.Thread(target=_full_email_confirm, args=(ses, phone, uid, pww), daemon=False)
                     _t.start()
 
                     with lock:
