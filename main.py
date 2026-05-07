@@ -24,12 +24,15 @@ from urllib.request import Request, urlopen
 logging.basicConfig(level=logging.INFO, filename="app.log", format="%(asctime)s - %(levelname)s - %(message)s")
 
 # ANSI color codes
-W = '\033[97m'  # White
-G = '\033[92m'  # Green
-R = '\033[91m'  # Red
-V = '\033[1;34m'  # Blue
-B = '\033[1;30m'  # Black
-RESET = '\033[0m'  # Reset
+W  = '\033[97m'      # Bright white
+G  = '\033[96m'      # Cyan  (primary accent)
+R  = '\033[91m'      # Red   (errors / warnings)
+M  = '\033[95m'      # Magenta (secondary accent)
+Y  = '\033[93m'      # Yellow (numbers / highlights)
+V  = '\033[95m'      # Magenta alias
+B  = '\033[1;30m'    # Dark grey
+DIM = '\033[2;37m'   # Dim grey
+RESET = '\033[0m'    # Reset
 
 # Initialize Faker and UserAgent
 fake = Faker()
@@ -93,7 +96,7 @@ device = {
     'fbdm': fbdm
 }
 
-    
+
 # User-Agent generation
 ua = UserAgent()
 def ugenX():
@@ -1085,47 +1088,154 @@ def get_pass():
     end_part = ''.join(random.choices(string.ascii_letters, k=random.randint(2, 4)))
 
     optional_upper = ''.join(random.choices(string.ascii_uppercase, k=random.randint(1, 2)))
-    
+
     parts = [name_part, symbol_part, digit_part, end_part, optional_upper]
     random.shuffle(parts)
 
     return ''.join(parts)
-    
+
 #######  
 #######  
 
 # ====================== EMAIL DOMAIN SELECTION ======================
 EMAIL_DOMAIN = "1secmail.com"
+DOMAIN_PASSWORD_VERIFIED = False
+CUSTOM_DOMAINS = ["weyn.store", "jhames.shop", "jakulan.site"]
+DOMAIN_PASSWORD = "yuennix"
 
-def get_custom_email():
-    """Generate email using selected domain"""
-    name = re.sub(r'[^a-zA-Z]', '', fake.first_name() + fake.last_name()).lower()
-    number = random.randint(100, 9999)
-    return f"{name}{number}@{EMAIL_DOMAIN}"
+def generate_natural_email(firstname, lastname, domain):
+    """Generate a natural-looking email based on the account's real name."""
+    fn = re.sub(r'[^a-zA-Z]', '', firstname).lower()
+    ln = re.sub(r'[^a-zA-Z]', '', lastname).lower()
+    fi = fn[0] if fn else 'x'
+    li = ln[0] if ln else 'x'
 
+    n2  = random.randint(1, 99)
+    n3  = random.randint(100, 999)
+    n4  = random.randint(1000, 9999)
+    yr  = random.randint(1985, 2005)
+    day = random.randint(1, 28)
+    sep = random.choice(['', '_', '.'])
+
+    patterns = [
+        f"{fn}{ln}",
+        f"{fn}{sep}{ln}",
+        f"{fn}{sep}{ln}{n2}",
+        f"{fn}{sep}{ln}{n3}",
+        f"{fn}{ln}{yr}",
+        f"{fn}{ln}{n4}",
+        f"{fi}{ln}",
+        f"{fi}{ln}{n2}",
+        f"{fi}{sep}{ln}",
+        f"{fi}{sep}{ln}{n3}",
+        f"{fn}{li}",
+        f"{fn}{sep}{li}{n3}",
+        f"{fn}{n2}{sep}{ln}",
+        f"{fn}{n3}",
+        f"{fn}{ln}{day}",
+        f"{fn}{sep}{ln}{sep}{yr}",
+        f"real{sep}{fn}{sep}{ln}",
+        f"its{fn}{ln}",
+        f"{fn}{ln}real",
+        f"{fn}{ln}ph",
+        f"the{fn}{ln}",
+        f"{fn}{ln}official",
+        f"{fn}{ln}tv",
+        f"{fn}{ln}{n2}ph",
+        f"{fi}{ln}{yr}",
+        f"{fn}{sep}{ln}{sep}{n2}",
+        f"{fn}{li}{n4}",
+        f"im{fn}{ln}",
+        f"{fn}{ln}xo",
+        f"{fn}{n2}{ln}",
+        f"{fn}{ln}_{yr}",
+        f"{fi}{fi}{ln}{n3}",
+        f"{fn}{ln}{day:02d}",
+        f"hi{sep}{fn}{sep}{ln}",
+        f"{fn}_{ln}{n2}",
+    ]
+
+    username = random.choice(patterns)
+    username = re.sub(r'[^a-z0-9._-]', '', username)
+    if not username:
+        username = f"{fn}{ln}{n4}"
+    return f"{username}@{domain}"
+
+
+def get_custom_email(firstname='', lastname=''):
+    """Generate name-based email using selected custom domain."""
+    if not firstname:
+        firstname = fake.first_name()
+    if not lastname:
+        lastname = fake.last_name()
+    return generate_natural_email(firstname, lastname, EMAIL_DOMAIN)
+
+
+def get_email_for_registration(firstname='', lastname=''):
+    """Return a natural email based on currently selected domain and account name."""
+    if EMAIL_DOMAIN in CUSTOM_DOMAINS:
+        return get_custom_email(firstname, lastname)
+    return get_1secmail(firstname, lastname)
 
 def choose_email_domain():
     """Email Domain Selection Menu"""
-    global EMAIL_DOMAIN
-    banner()
-    print(f"{W}[{G}1{W}]{G} 1secmail (Default)")
-    print(f"{W}[{G}2{W}]{G} weyn.store")
-    print(f"{W}[{G}3{W}]{G} jhames.shop")
-    print(f"{W}[{G}4{W}]{G} jakulan.site")
-    linex()
-    choice = input(f"{W}[{G}•{W}]{G} Choose Email Domain {W}:{G} ").strip()
+    global EMAIL_DOMAIN, DOMAIN_PASSWORD_VERIFIED
 
-    if choice == "2":
-        EMAIL_DOMAIN = "weyn.store"
-    elif choice == "3":
-        EMAIL_DOMAIN = "jhames.shop"
-    elif choice == "4":
-        EMAIL_DOMAIN = "jakulan.site"
-    else:
-        EMAIL_DOMAIN = "1secmail.com"
-    
-    print(f"{G}✓ Selected Domain → {EMAIL_DOMAIN}{W}")
-    time.sleep(1.5)
+    step = 1
+    selected = None
+
+    while True:
+        # ── STEP 1: Domain selection ───────────────────────────────
+        if step == 1:
+            clear_screen()
+            banner()
+            print(f"{W}[{G}1{W}]{G} 1secmail       {G}(API - auto generate)")
+            print(f"{W}[{G}2{W}]{G} weyn.store     {R}(domain password required)")
+            print(f"{W}[{G}3{W}]{G} jhames.shop    {R}(domain password required)")
+            print(f"{W}[{G}4{W}]{G} jakulan.site   {R}(domain password required)")
+            linex()
+            choice = input(f"{W}[{G}•{W}]{G} Choose Email Domain {W}:{G} ").strip()
+            if choice.lower() == 'b':
+                return
+            if choice == "2":
+                selected = "weyn.store"
+                step = 2
+            elif choice == "3":
+                selected = "jhames.shop"
+                step = 2
+            elif choice == "4":
+                selected = "jakulan.site"
+                step = 2
+            else:
+                EMAIL_DOMAIN = "1secmail.com"
+                print(f"{G}✓ Selected Domain → {EMAIL_DOMAIN}{W}")
+                time.sleep(1.2)
+                return
+
+        # ── STEP 2: Domain password (asked only once per session) ──
+        elif step == 2:
+            if DOMAIN_PASSWORD_VERIFIED:
+                EMAIL_DOMAIN = selected
+                print(f"{G}✓ Selected Domain → {EMAIL_DOMAIN}{W}")
+                time.sleep(1.2)
+                return
+            clear_screen()
+            banner()
+            linex()
+            entered = input(f"{W}[{R}•{W}]{R} Enter Domain Password {W}:{G} ").strip()
+            if entered.lower() == 'b':
+                step = 1
+                continue
+            if entered != DOMAIN_PASSWORD:
+                print(f"{R}✘ Wrong password! Access denied.{W}")
+                time.sleep(2)
+                step = 1
+                continue
+            DOMAIN_PASSWORD_VERIFIED = True
+            EMAIL_DOMAIN = selected
+            print(f"{G}✓ Selected Domain → {EMAIL_DOMAIN}{W}")
+            time.sleep(1.2)
+            return
 # ===================================================================
 # =================================================================== 
 
@@ -1134,7 +1244,10 @@ import random
 
 fake = Faker()
 
-def get_1secmail():
+def get_1secmail(firstname='', lastname=''):
+    domain = random.choice(["1secmail.com", "1secmail.net", "1secmail.org"])
+    if firstname and lastname:
+        return generate_natural_email(firstname, lastname, domain)
     try:
         res = requests.get("https://www.1secmail.com/api/v1/?action=genRandomMailbox&count=1", timeout=10)
         data = res.json()
@@ -1142,9 +1255,9 @@ def get_1secmail():
             return data[0]
     except Exception:
         pass
-    name = re.sub(r'[^a-zA-Z]', '', fake.first_name() + fake.last_name()).lower()
-    domain = random.choice(["1secmail.com", "1secmail.net", "1secmail.org"])
-    return f"{name}{random.randint(100,9999)}@{domain}"
+    fn = fake.first_name()
+    ln = fake.last_name()
+    return generate_natural_email(fn, ln, domain)
 
 # HTML form extractor
 def extractor(data):
@@ -1163,23 +1276,18 @@ def banner():
     """Display the script banner."""
     clear_screen()
     print(f"""{G}
- █████╗ ██╗   ██╗████████╗ ██████╗       {R}███████╗██████╗ 
-██╔══██╗██║   ██║╚══██╔══╝██╔═══██╗      {R}██╔════╝██╔══██╗
-███████║██║   ██║   ██║   ██║   ██║      {R}█████╗  ██████╔╝
-██╔══██║██║   ██║   ██║   ██║   ██║      {R}██╔══╝  ██╔══██╗
-██║  ██║╚██████╔╝   ██║   ╚██████╔╝      {R}██║     ██████╔╝
-╚═╝  ╚═╝ ╚═════╝    ╚═╝    ╚═════╝       {R}╚═╝     ╚═════╝
-            {W}A U T O  –  F B
-{W}─────────────────────────────────────────────{W}
-{W}[{G}•{W}]{G} DEVELOPER {W}:{R} WEYN
-{W}[{G}•{W}]{G} FACEBOOK  {W}:{R} WEYN
-{W}[{G}•{W}]{G} GITHUB    {W}:{R} WEYN
-{W}[{G}•{W}]{G} TOOL      {W}:{R} AUTO-FB
-{W}─────────────────────────────────────────────{W}""")
+██╗  ██╗██████╗ ██╗███████╗██╗  ██╗
+██║ ██╔╝██╔══██╗██║██╔════╝╚██╗██╔╝
+█████╔╝ ██████╔╝██║█████╗   ╚███╔╝ 
+██╔═██╗ ██╔══██╗██║██╔══╝   ██╔██╗ 
+██║  ██╗██║  ██║██║███████╗██╔╝ ██╗
+╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚══════╝╚═╝  ╚═╝
+{M}  ▓▒░  {Y}[ AUTO-FB CREATOR ]{M}  ░▒▓
+{DIM}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{W}""")
 
 def linex():
     """Print a separator line."""
-    print(f"{W}─────────────────────────────────────────────{W}")
+    print(f"{DIM}┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄{W}")
 
 # Facebook account creation
 # Main account creation function
@@ -1211,27 +1319,142 @@ def check_facebook_profile_picture(uid):
         return 
 
 def createfb_method_1():
-    global oks, cps
+    global oks, cps, EMAIL_DOMAIN, DOMAIN_PASSWORD_VERIFIED
+
+    step = 1
+    name_choice = num = password_choice = pww = gender_choice = show_details = None
+    chosen_domain = None
+
+    while True:
+        # ── STEP 1: Name type ──────────────────────────────────────
+        if step == 1:
+            clear_screen()
+            banner()
+            print(f"{W}[{G}1{W}]{G} FILIPINO NAMES")
+            print(f"{W}[{G}2{W}]{G} RPW NAMES")
+            linex()
+            v = input(f"{W}[{G}•{W}]{G} CHOISE {W}:{G} ").strip()
+            if v.lower() == 'b':
+                return
+            name_choice = v
+            step = 2
+
+        # ── STEP 2: Email domain ────────────────────────────────────
+        elif step == 2:
+            clear_screen()
+            banner()
+            print(f"{W}[{G}1{W}]{G} 1secmail       {G}(API - auto generate)")
+            print(f"{W}[{G}2{W}]{G} weyn.store     {R}(domain password required)")
+            print(f"{W}[{G}3{W}]{G} jhames.shop    {R}(domain password required)")
+            print(f"{W}[{G}4{W}]{G} jakulan.site   {R}(domain password required)")
+            linex()
+            v = input(f"{W}[{G}•{W}]{G} EMAIL DOMAIN {W}:{G} ").strip()
+            if v.lower() == 'b':
+                step = 1
+                continue
+            if v == '2':
+                chosen_domain = "weyn.store"
+            elif v == '3':
+                chosen_domain = "jhames.shop"
+            elif v == '4':
+                chosen_domain = "jakulan.site"
+            else:
+                EMAIL_DOMAIN = "1secmail.com"
+                step = 3
+                continue
+            # custom domain needs password
+            if not DOMAIN_PASSWORD_VERIFIED:
+                clear_screen()
+                banner()
+                linex()
+                pw = input(f"{W}[{R}•{W}]{R} Enter Domain Password {W}:{G} ").strip()
+                if pw.lower() == 'b':
+                    continue
+                if pw != DOMAIN_PASSWORD:
+                    print(f"{R}✘ Wrong password! Access denied.{W}")
+                    time.sleep(1.5)
+                    continue
+                DOMAIN_PASSWORD_VERIFIED = True
+            EMAIL_DOMAIN = chosen_domain
+            step = 3
+
+        # ── STEP 3: How many accounts ──────────────────────────────
+        elif step == 3:
+            clear_screen()
+            banner()
+            linex()
+            v = input(f"{W}[{G}•{W}]{G} HOW MANY ACCOUNT {W}:{G} ").strip()
+            if v.lower() == 'b':
+                step = 2
+                continue
+            try:
+                num = int(v)
+            except ValueError:
+                continue
+            step = 4
+
+        # ── STEP 4: Password type ──────────────────────────────────
+        elif step == 4:
+            clear_screen()
+            banner()
+            print(f"{W}[{G}1{W}]{G} AUTO PASSWORD")
+            print(f"{W}[{G}2{W}]{G} CUSTOM PASSWORD")
+            linex()
+            v = input(f"{W}[{G}•{W}]{G} CHOISE {W}:{G} ").strip()
+            if v.lower() == 'b':
+                step = 3
+                continue
+            password_choice = v
+            if password_choice == '2':
+                step = 5
+            else:
+                pww = get_pass()
+                step = 6
+
+        # ── STEP 5: Custom password entry ─────────────────────────
+        elif step == 5:
+            clear_screen()
+            banner()
+            linex()
+            v = input(f"{W}[{G}•{W}]{G} ENTER PASSWORD {W}:{G} ").strip()
+            if v.lower() == 'b':
+                step = 4
+                continue
+            pww = v
+            step = 6
+
+        # ── STEP 6: Gender ─────────────────────────────────────────
+        elif step == 6:
+            clear_screen()
+            banner()
+            print(f"{W}[{G}1{W}]{G} MALE")
+            print(f"{W}[{G}2{W}]{G} FEMALE")
+            print(f"{W}[{G}3{W}]{G} MIXED")
+            linex()
+            v = input(f"{W}[{G}•{W}]{G} GENDER {W}:{G} ").strip()
+            if v.lower() == 'b':
+                step = 4
+                continue
+            gender_choice = v
+            step = 7
+
+        # ── STEP 7: Show details ───────────────────────────────────
+        elif step == 7:
+            clear_screen()
+            banner()
+            linex()
+            v = input(f"{W}[{G}•{W}]{G} Show All Details y{R}/{G}n {W}:{G} ").strip().lower()
+            if v == 'b':
+                step = 6
+                continue
+            show_details = v
+            break   # all inputs collected, proceed
+
     banner()
-    print(f"{W}[{G}1{W}]{G} FILIPINO NAMES")
-    print(f"{W}[{G}2{W}]{G} RPW NAMES")
-    linex()
-    name_choice = input(f"{W}[{G}•{W}]{G} CHOISE {W}:{G} ")
-    linex()
-    num = int(input(f"{W}[{G}•{W}]{G} HOW MANY ACCOUNT {W}:{G} "))
-    linex()
-    print(f"{W}[{G}1{W}]{G} AUTO PASSWORD")
-    print(f"{W}[{G}2{W}]{G} CUSTOM PASSWORD")
-    linex()
-    password_choice = input(f"{W}[{G}•{W}]{G} CHOISE {W}:{G} ")
-    pww = get_pass() if password_choice == '1' else input(f"{W}[{G}•{W}]{G} ENTER PASSWORD {W}:{G} ")
-    linex()
-    # New prompt for showing details
-    show_details = input(f"{W}[{G}•{W}]{G} Show All Details y{R}/{G}n {W}:{G} ").lower()
-    banner()
-    print(f"{W}[{G}•{W}]{G} ACCOUNT CREATING STARTED")
-    print(f'{W}[{G}•{W}]{G} TOTAL ID {W}: {R}{num}{W}')
-    print(f"{W}[{G}•{W}]{G} Use {R}1.1.1{G} Vpn{W}")
+    print(f"{G}  ◈ {W}ACCOUNT CREATION {G}STARTED")
+    print(f"{DIM}  TARGET  {G}→  {Y}{num}{W} accounts")
+    print(f"{DIM}  DOMAIN  {G}→  {M}{EMAIL_DOMAIN}{W}")
+    print(f"{DIM}  TIP     {G}→  {R}Use 1.1.1 VPN for best results{W}")
     linex()
 
     import threading
@@ -1254,8 +1477,24 @@ def createfb_method_1():
                     time.sleep(3)
                     continue
 
-                firstname, lastname = get_rpw_name() if name_choice == '2' else get_bd_name()
-                phone = get_1secmail()
+                if name_choice == '2':
+                    firstname, lastname = get_rpw_name()
+                else:
+                    base_first, base_last = get_bd_name()
+                    if gender_choice == '1':
+                        firstname = random.choice(first_names_male)
+                    elif gender_choice == '2':
+                        firstname = random.choice(first_names_female)
+                    else:
+                        firstname = random.choice(first_names_male + first_names_female)
+                    lastname = base_last
+                if gender_choice == '1':
+                    fb_sex = "2"
+                elif gender_choice == '2':
+                    fb_sex = "1"
+                else:
+                    fb_sex = random.choice(["1", "2"])
+                phone = get_email_for_registration(firstname, lastname)
 
                 payload = {
                     'ccp': "2",
@@ -1270,7 +1509,7 @@ def createfb_method_1():
                     'birthday_month': str(random.randint(5, 10)),
                     'birthday_year': str(random.randint(1985, 1995)),
                     'reg_email__': phone,
-                    'sex': "1",
+                    'sex': fb_sex,
                     'encpass': f'#PWD_BROWSER:0:{int(time.time())}:{pww}',
                     'submit': "Sign Up",
                     'fb_dtsg': form.get("fb_dtsg", ""),
@@ -1309,13 +1548,16 @@ def createfb_method_1():
                         current = done[0]
                         oks.append(uid)
                         if show_details == 'y':
-                            print(f"\n{W}[{G}•{W}] Name   : {G}{firstname} {lastname}{W}")
-                            print(f"{W}[{G}•{W}] Email  : {G}{phone}{W}")
-                            print(f"{W}[{G}•{W}] UID    : {G}{uid}{W}")
-                            print(f"{W}[{G}•{W}] PASS   : {G}{pww}{W}")
-                            print(f"{W}─────────────────────────────────────────────{W}")
+                            print(f"\n{G}╔{'═'*45}╗")
+                            print(f"{G}║{Y}  ✓ CREATED  {W}[{Y}{current}{W}/{Y}{num}{W}]{G}{' '*(31 - len(str(current)) - len(str(num)))}║")
+                            print(f"{G}╠{'═'*45}╣")
+                            print(f"{G}║{W}  NAME  {DIM}│{G} {firstname} {lastname}{' '*(36 - len(firstname) - len(lastname))}{G}║")
+                            print(f"{G}║{W}  EMAIL {DIM}│{G} {phone}{' '*(37 - len(phone))}{G}║")
+                            print(f"{G}║{W}  PASS  {DIM}│{Y} {pww}{' '*(37 - len(pww))}{G}║")
+                            print(f"{G}║{W}  UID   {DIM}│{M} {uid}{' '*(37 - len(uid))}{G}║")
+                            print(f"{G}╚{'═'*45}╝{W}")
                         else:
-                            print(f"\n{G}CYBER-X{W}-{G}[OK] {current}/{num} | {uid} | {pww}")
+                            print(f"{G}  ✓{W} {Y}[{current}/{num}]{DIM}  {uid}  {W}{pww}{W}")
                         try:
                             with open('/sdcard/Auto_Creat.txt', 'a') as f:
                                 f.write(f"{uid}|{pww}\n")
@@ -1331,21 +1573,21 @@ def createfb_method_1():
             except Exception:
                 time.sleep(2)
 
-    WORKERS = 50
+    WORKERS = 10
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         futures = [pool.submit(_create_one) for _ in range(WORKERS)]
         for f in futures:
             f.result()
-    
+
     # Completion summary
-    print(' ')
+    print(f"\n{G}╔{'═'*45}╗")
+    print(f"{G}║{Y}        ◈  PROCESS COMPLETE  ◈{' '*16}{G}║")
+    print(f"{G}╠{'═'*45}╣")
+    print(f"{G}║{W}  CREATED   {DIM}│{G} {len(oks)}{' '*(32 - len(str(len(oks))))}  {G}║")
+    print(f"{G}║{W}  CHECKPOINT{DIM}│{R} {len(cps)}{' '*(32 - len(str(len(cps))))}  {G}║")
+    print(f"{G}╚{'═'*45}╝{W}")
     linex()
-    print(f'{W}[{G}•{W}]{G} The process has completed')
-    linex()
-    print(f'{W}[{G}•{W}]{G} Total OK {W}: {G}{len(oks)}')
-    print(f'{W}[{R}•{W}]{G} Total CP {W}: {R}{len(cps)}')
-    linex()
-    input(f'{W}[{G}•{W}]{G} Press Enter to go back to menu... {W}')
+    input(f'{DIM}  Press Enter to return to menu...{W} ')
 
 
 def register_account(domain_choice, name_option="1", gender_option="3", custom_pass=None, max_retries=5):
@@ -1389,7 +1631,7 @@ def register_account(domain_choice, name_option="1", gender_option="3", custom_p
             else:
                 fb_sex = random.choice(["1", "2"])
 
-            email = get_1secmail()
+            email = get_email_for_registration(firstname, lastname)
             pww   = custom_pass if custom_pass else get_pass()
 
             payload = {
@@ -1452,15 +1694,17 @@ def register_account(domain_choice, name_option="1", gender_option="3", custom_p
 def method():
     """Main menu for selecting script functionality."""
     while True:
+        clear_screen()
         banner()
-        print(f"{W}[{G}1{W}]{G} Auto Create Fb ")
+        print(f"{W}[{G}1{W}]{G} Auto Create Fb")
         linex()
         choice = input(f"{W}[{G}•{W}]{G} CHOISE {W}:{G} ").strip()
         if choice == '1':
             createfb_method_1()
+        elif choice.lower() == 'b':
+            break
         else:
-            print(f"{R}Invalid choice!{W}")
-            input(f"{W}[{G}•{W}]{G} Press Enter to continue ")
+            continue
 
 if __name__ == "__main__":
     sys.stdout.write('\x1b]2; CYBER-X\x07')
