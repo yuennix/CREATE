@@ -1105,54 +1105,95 @@ DOMAIN_PASSWORD = "yuennix"
 
 def generate_natural_email(firstname, lastname, domain):
     """Generate a natural-looking email based on the account's real name."""
-    fn = re.sub(r'[^a-zA-Z]', '', firstname).lower()
-    ln = re.sub(r'[^a-zA-Z]', '', lastname).lower()
-    fi = fn[0] if fn else 'x'
-    li = ln[0] if ln else 'x'
+    fn  = re.sub(r'[^a-zA-Z]', '', firstname).lower()
+    ln  = re.sub(r'[^a-zA-Z]', '', lastname).lower()
+    fi  = fn[0] if fn else 'x'
+    li  = ln[0] if ln else 'x'
+    fn3 = fn[:3] if len(fn) >= 3 else fn
+    fn4 = fn[:4] if len(fn) >= 4 else fn
+    ln3 = ln[:3] if len(ln) >= 3 else ln
+    ln4 = ln[:4] if len(ln) >= 4 else ln
 
     n2  = random.randint(1, 99)
     n3  = random.randint(100, 999)
     n4  = random.randint(1000, 9999)
     yr  = random.randint(1985, 2005)
-    day = random.randint(1, 28)
-    sep = random.choice(['', '_', '.'])
+    yr2 = str(yr)[2:]
+    mo  = str(random.randint(1, 12)).zfill(2)
+    day = str(random.randint(1, 28)).zfill(2)
+    s   = random.choice(['', '_', '.'])
+    s2  = random.choice(['_', '.'])
 
     patterns = [
+        # plain name combos
         f"{fn}{ln}",
-        f"{fn}{sep}{ln}",
-        f"{fn}{sep}{ln}{n2}",
-        f"{fn}{sep}{ln}{n3}",
+        f"{fn}{s}{ln}",
+        f"{ln}{s}{fn}",
+        f"{fn}{ln}{yr2}",
+        f"{fn}{s}{ln}{yr2}",
+        f"{fn}{s}{ln}{yr}",
         f"{fn}{ln}{yr}",
-        f"{fn}{ln}{n4}",
+        # initial + lastname
         f"{fi}{ln}",
+        f"{fi}{s}{ln}",
         f"{fi}{ln}{n2}",
-        f"{fi}{sep}{ln}",
-        f"{fi}{sep}{ln}{n3}",
-        f"{fn}{li}",
-        f"{fn}{sep}{li}{n3}",
-        f"{fn}{n2}{sep}{ln}",
-        f"{fn}{n3}",
-        f"{fn}{ln}{day}",
-        f"{fn}{sep}{ln}{sep}{yr}",
-        f"real{sep}{fn}{sep}{ln}",
-        f"its{fn}{ln}",
-        f"{fn}{ln}real",
-        f"{fn}{ln}ph",
-        f"the{fn}{ln}",
-        f"{fn}{ln}official",
-        f"{fn}{ln}tv",
-        f"{fn}{ln}{n2}ph",
+        f"{fi}{ln}{yr2}",
         f"{fi}{ln}{yr}",
-        f"{fn}{sep}{ln}{sep}{n2}",
-        f"{fn}{li}{n4}",
+        f"{fi}{s}{ln}{n2}",
+        f"{fi}{s}{ln}{yr2}",
+        # firstname + initial
+        f"{fn}{li}",
+        f"{fn}{s}{li}",
+        f"{fn}{li}{n2}",
+        f"{fn}{li}{yr2}",
+        # with numbers
+        f"{fn}{s}{ln}{n2}",
+        f"{fn}{s}{ln}{n3}",
+        f"{fn}{ln}{n2}",
+        f"{fn}{ln}{n3}",
+        f"{fn}{ln}{n4}",
+        f"{fn}{n2}",
+        f"{fn}{n3}",
+        f"{ln}{n2}",
+        f"{fn}{n2}{s}{ln}",
+        # shortened name patterns
+        f"{fn3}{ln}",
+        f"{fn4}{ln}",
+        f"{fn}{ln3}",
+        f"{fn}{ln4}",
+        f"{fn3}{s2}{ln}",
+        f"{fn4}{s2}{ln}",
+        f"{fn}{s2}{ln3}",
+        f"{fn3}{ln3}",
+        f"{fn4}{ln4}",
+        # date-based
+        f"{fn}{mo}{day}",
+        f"{fn}{day}{mo}",
+        f"{fn}{s}{ln}{mo}{day}",
+        f"{fi}{ln}{mo}{day}",
+        f"{fn}{yr}{mo}",
+        # personality / Filipino style
+        f"its{fn}{ln}",
         f"im{fn}{ln}",
+        f"real{fn}{ln}",
+        f"the{fn}{ln}",
+        f"{fn}{ln}ph",
         f"{fn}{ln}xo",
-        f"{fn}{n2}{ln}",
-        f"{fn}{ln}_{yr}",
-        f"{fi}{fi}{ln}{n3}",
-        f"{fn}{ln}{day:02d}",
-        f"hi{sep}{fn}{sep}{ln}",
-        f"{fn}_{ln}{n2}",
+        f"{fn}{ln}real",
+        f"{fn}{ln}official",
+        f"hi{s}{fn}{s}{ln}",
+        f"hey{fn}{ln}",
+        f"just{fn}{ln}",
+        f"{fn}{ln}tv",
+        f"mr{fn}{ln}",
+        f"ms{fn}{ln}",
+        f"{fn}{ln}_{yr2}",
+        f"{fn}{s2}{ln}{s2}{n2}",
+        f"{fi}{s2}{ln}{yr2}",
+        f"{fn3}{s2}{ln3}{n2}",
+        f"{fn}{yr}{n2}",
+        f"{fi}{ln}{yr}{n2}",
+        f"{ln}{s2}{fi}{n2}",
     ]
 
     username = random.choice(patterns)
@@ -1318,6 +1359,269 @@ def check_facebook_profile_picture(uid):
     except requests.RequestException as e:
         return 
 
+FB_LITE_UA = (
+    "Mozilla/5.0 (Linux; Android 12; 2201117TY Build/SKQ1.211006.001; wv) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/109.0.5414.86 "
+    "Mobile Safari/537.36 [FBAN/FB4A;FBAV/439.0.0.0.8;FBBV/443200018;"
+    "FBDM/{density=2.75,width=1080,height=2280};FBLC/en_US;FBRV/0;FBCR/;"
+    "FBMF/Xiaomi;FBBD/Redmi;FBPN/com.facebook.lite;FBDV/2201117TY;"
+    "FBSV/12;FBOP/1;FBCA/armeabi-v7a:armeabi;]"
+)
+
+
+def _extract_token(patterns, text):
+    for p in patterns:
+        m = re.search(p, text)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def get_temp_code(email, timeout_secs=75):
+    """Poll custom domain webmail endpoints every 3s to get FB's 5-8 digit confirmation code."""
+    login  = email.split('@')[0].lower()
+    domain = email.split('@')[1].lower() if '@' in email else ''
+    sess   = requests.Session()
+    heads  = {
+        "user-agent": (
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36"
+        ),
+        "accept": "text/html,*/*;q=0.9",
+        "accept-language": "en-US,en;q=0.9",
+    }
+    endpoints = [
+        f"https://{domain}/inbox/{login}",
+        f"https://{domain}/mail/{login}",
+        f"https://{domain}/api/v1/inbox/{login}",
+        f"https://{domain}/rss/{login}",
+    ]
+    deadline = time.time() + timeout_secs
+    while time.time() < deadline:
+        for url in endpoints:
+            try:
+                r = sess.get(url, headers=heads, timeout=10)
+                if r.status_code == 200 and len(r.text) > 50:
+                    code = re.search(r'\b(\d{5,8})\b', r.text)
+                    if code:
+                        return code.group(1)
+            except Exception:
+                continue
+        time.sleep(3)
+    return None
+
+
+def confirm_id(mail, uid, otp, fresh_data, ses):
+    """Submit confirmation code to FB's confirmation_cliff endpoint."""
+    try:
+        src      = str(fresh_data)
+        fb_dtsg  = _extract_token([
+            r'"token":"([^"]+)"',
+            r'name="fb_dtsg" value="([^"]+)"',
+            r'\["DTSGInitData"[^\]]*\],\{"token":"([^"]+)"',
+        ], src)
+        jazoest  = _extract_token([
+            r'name="jazoest" value="(\d+)"',
+            r'"jazoest":"(\d+)"',
+        ], src)
+        lsd      = _extract_token([
+            r'name="lsd" value="([^"]+)"',
+            r'"LSD",\[\],\{"token":"([^"]+)"\}',
+            r'"lsd":"([^"]+)"',
+        ], src)
+        rev      = _extract_token(
+            [r'"client_revision":(\d+)', r'"server_revision":(\d+)'], src
+        ) or "1015920645"
+
+        params  = {
+            'contact': mail,
+            'type': 'submit',
+            'is_soft_cliff': 'false',
+            'medium': 'email',
+            'code': otp,
+        }
+        payload = {
+            'fb_dtsg': fb_dtsg,
+            'jazoest': jazoest,
+            'lsd': lsd,
+            '__dyn': (
+                '7xeUmwlEnwn8K2WnFwn84a2i5U4e1Fx-ewSwAyUrxCG2O1aDxu2e0GE8'
+                'xojxi3-4UABwrUmwlE8G-1-2h1px-0nE7i2i3iaohx2-0gKGq326EheV5'
+                'mxvumFoqmCFoqm_9U9U2Jy5mzU'
+            ),
+            '__csr': '',
+            '__req': str(random.randint(4, 12)),
+            '__a': '1',
+            '__user': uid,
+            '__rev': rev,
+            '__s': f'{random.randint(0,9)}:{random.randint(0,9)}:{random.randint(0,9)}',
+            '__hsi': str(random.randint(7000000000000000000, 7999999999999999999)),
+            '__comet_req': '0',
+            'action': 'confirm',
+        }
+        post_headers = {
+            'User-Agent': FB_LITE_UA,
+            'Accept': (
+                'text/html,application/xhtml+xml,application/xml;q=0.9,'
+                'image/avif,image/webp,image/apng,*/*;q=0.8,'
+                'application/signed-exchange;v=b3;q=0.7'
+            ),
+            'Accept-Encoding': 'gzip, deflate, br',
+            'Accept-Language': 'en-GB,en-US;q=0.9,en;q=0.8',
+            'Cache-Control': 'max-age=0',
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Origin': 'https://m.facebook.com',
+            'Referer': 'https://m.facebook.com/confirmemail.php?soft=hjk',
+            'sec-ch-prefers-color-scheme': 'light',
+            'sec-ch-ua': '"Android WebView";v="109", "Chromium";v="109", "Not_A Brand";v="24"',
+            'sec-ch-ua-mobile': '?1',
+            'sec-ch-ua-model': '"2201117TY"',
+            'sec-ch-ua-platform': '"Android"',
+            'sec-ch-ua-platform-version': '"12"',
+            'sec-fetch-dest': 'document',
+            'sec-fetch-mode': 'navigate',
+            'sec-fetch-site': 'same-origin',
+            'sec-fetch-user': '?1',
+            'upgrade-insecure-requests': '1',
+            'x-requested-with': 'com.facebook.lite',
+            'x-fb-lsd': lsd,
+            'x-asbd-id': '129477',
+        }
+        ses.post(
+            "https://m.facebook.com/confirmation_cliff/",
+            params=params, data=payload, headers=post_headers,
+            allow_redirects=True, timeout=15
+        )
+    except Exception:
+        pass
+
+
+def _poll_1secmail_inbox(username, domain, timeout_secs=45):
+    """Poll 1secmail inbox until a Facebook email arrives. Returns message body or None."""
+    api = "https://www.1secmail.com/api/v1/"
+    deadline = time.time() + timeout_secs
+    while time.time() < deadline:
+        try:
+            r = requests.get(
+                f"{api}?action=getMessages&login={username}&domain={domain}",
+                timeout=10
+            )
+            msgs = r.json() if r.status_code == 200 else []
+            for m in msgs:
+                sender = m.get('from', '').lower()
+                subj   = m.get('subject', '').lower()
+                if 'facebook' in sender or 'facebook' in subj or 'registration' in subj or 'confirm' in subj:
+                    # Read full message body
+                    r2 = requests.get(
+                        f"{api}?action=readMessage&login={username}&domain={domain}&id={m['id']}",
+                        timeout=10
+                    )
+                    if r2.status_code == 200:
+                        data = r2.json()
+                        return data.get('body', '') or data.get('textBody', '') or data.get('htmlBody', '')
+        except Exception:
+            pass
+        time.sleep(4)
+    return None
+
+
+def _extract_fb_confirm_link(body):
+    """Extract Facebook confirmation link from email body."""
+    # Try to find confirm link (HTML or plain text)
+    patterns = [
+        r'https://www\.facebook\.com/confirm[^\s"<>\]\)\\]+',
+        r'https://m\.facebook\.com/confirm[^\s"<>\]\)\\]+',
+        r'https://www\.facebook\.com/r\.php[^\s"<>\]\)\\]+',
+        r'https://[a-z]+\.facebook\.com/[^\s"<>\]\)\\]*confirm[^\s"<>\]\)\\]+',
+    ]
+    for pat in patterns:
+        matches = re.findall(pat, body, re.IGNORECASE)
+        if matches:
+            link = matches[0].replace('&amp;', '&').rstrip('.')
+            return link
+    return None
+
+
+def _extract_fb_confirm_code(body):
+    """Extract 5-8 digit confirmation code from email body if no link found."""
+    # FB codes are typically 5-8 digits
+    codes = re.findall(r'\b([0-9]{5,8})\b', body)
+    # Filter out obvious non-codes (years, phone fragments)
+    for c in codes:
+        if not (1900 <= int(c) <= 2100):
+            return c
+    return None
+
+
+def trigger_email_confirmation(ses, email, uid):
+    """
+    For custom domains: instantly trigger FB to resend the confirmation email.
+    No polling. No waiting. Just fires the resend and returns.
+    1secmail domains: nothing — email arrives automatically.
+    """
+    try:
+        domain = email.split('@')[1].lower() if '@' in email else ''
+
+        SECMAIL_DOMAINS = {
+            '1secmail.com', '1secmail.net', '1secmail.org',
+            'wwjmp.com', 'esiix.com', 'xojxe.com', 'yoggm.com',
+        }
+
+        if domain in SECMAIL_DOMAINS:
+            return
+
+        _ch = {
+            'User-Agent': FB_LITE_UA,
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Accept-Encoding': 'gzip, deflate, br',
+            'Referer': 'https://m.facebook.com/',
+            'x-requested-with': 'com.facebook.lite',
+        }
+
+        # Fetch confirmemail.php — this triggers FB to send the email to the address
+        try:
+            _cp = ses.get(
+                'https://m.facebook.com/confirmemail.php?soft=hjk',
+                headers=_ch, timeout=12, allow_redirects=True
+            )
+            if _cp.status_code == 200 and len(_cp.text) > 200:
+                soup = BeautifulSoup(_cp.text, 'html.parser')
+                # Follow any Resend link found on the page
+                for a in soup.find_all('a', href=True):
+                    href = a.get('href', '')
+                    if 'resend' in href.lower() or 'resend' in a.get_text('', strip=True).lower():
+                        if not href.startswith('http'):
+                            href = 'https://m.facebook.com' + href
+                        ses.get(href, headers=_ch, timeout=8)
+                        break
+                # POST the form with resend_button injected
+                form = soup.find('form')
+                if form:
+                    action = form.get('action', '')
+                    if action and not action.startswith('http'):
+                        action = 'https://m.facebook.com' + action
+                    if not action:
+                        action = 'https://m.facebook.com/confirmemail.php'
+                    fdata = {
+                        i.get('name'): i.get('value', '')
+                        for i in form.find_all('input') if i.get('name')
+                    }
+                    fdata['resend_button'] = 'Resend Email'
+                    fdata['send_button']   = '1'
+                    ses.post(action, data=fdata, headers={
+                        **_ch,
+                        'Origin': 'https://m.facebook.com',
+                        'Referer': 'https://m.facebook.com/confirmemail.php?soft=hjk',
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    }, timeout=12)
+        except Exception:
+            pass
+
+    except Exception:
+        pass
+
+
 def createfb_method_1():
     global oks, cps, EMAIL_DOMAIN, DOMAIN_PASSWORD_VERIFIED
 
@@ -1470,11 +1774,10 @@ def createfb_method_1():
                     return
             try:
                 ses = requests.Session()
-                response = ses.get("https://x.facebook.com/reg", timeout=15)
+                response = ses.get("https://m.facebook.com/reg/", timeout=15)
                 form = extractor(response.text)
 
                 if not form.get("lsd") and not form.get("fb_dtsg"):
-                    time.sleep(3)
                     continue
 
                 if name_choice == '2':
@@ -1496,6 +1799,13 @@ def createfb_method_1():
                     fb_sex = random.choice(["1", "2"])
                 phone = get_email_for_registration(firstname, lastname)
 
+                _pt = form.get('privacy_mutation_token', '')
+                from urllib.parse import quote as _uq
+                if _pt:
+                    _reg_url = f"https://m.facebook.com/reg/submit/?privacy_mutation_token={_uq(_pt)}&multi_step_form=1&skip_suma=0"
+                else:
+                    _reg_url = "https://m.facebook.com/reg/submit/?multi_step_form=1&skip_suma=0"
+
                 payload = {
                     'ccp': "2",
                     'reg_instance': form.get("reg_instance", ""),
@@ -1505,37 +1815,43 @@ def createfb_method_1():
                     'logger_id': form.get("logger_id", ""),
                     'firstname': firstname,
                     'lastname': lastname,
-                    'birthday_day': str(random.randint(15, 25)),
-                    'birthday_month': str(random.randint(5, 10)),
-                    'birthday_year': str(random.randint(1985, 1995)),
+                    'birthday_day': str(random.randint(1, 28)),
+                    'birthday_month': str(random.randint(1, 12)),
+                    'birthday_year': str(random.randint(1985, 2005)),
                     'reg_email__': phone,
+                    'reg_passwd__': pww,
                     'sex': fb_sex,
                     'encpass': f'#PWD_BROWSER:0:{int(time.time())}:{pww}',
                     'submit': "Sign Up",
+                    'privacy_mutation_token': _pt,
                     'fb_dtsg': form.get("fb_dtsg", ""),
                     'jazoest': form.get("jazoest", ""),
-                    'lsd': form.get("lsd", "")
+                    'lsd': form.get("lsd", ""),
+                    '__dyn': '', '__csr': '', '__req': 'q', '__a': '', '__user': '0',
                 }
 
                 merged_headers = {
-                    "Host": "m.facebook.com",
-                    "Connection": "keep-alive",
-                    "User-Agent": ugenX(),
-                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-                    "Accept-Encoding": "gzip, deflate, br",
-                    "Accept-Language": "en-US,en;q=0.9",
-                    'referer': 'https://mbasic.facebook.com/reg/',
-                    'sec-ch-ua': '',
+                    'User-Agent': FB_LITE_UA,
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+                    'Accept-Encoding': 'gzip, deflate, br',
+                    'Accept-Language': 'en-US,en;q=0.9',
+                    'Cache-Control': 'max-age=0',
+                    'Origin': 'https://m.facebook.com',
+                    'Referer': 'https://m.facebook.com/reg/',
+                    'sec-ch-prefers-color-scheme': 'light',
+                    'sec-ch-ua': '"Android WebView";v="109", "Chromium";v="109", "Not_A Brand";v="24"',
                     'sec-ch-ua-mobile': '?1',
-                    'sec-ch-ua-platform': 'Android',
+                    'sec-ch-ua-platform': '"Android"',
                     'sec-fetch-dest': 'document',
                     'sec-fetch-mode': 'navigate',
                     'sec-fetch-site': 'same-origin',
                     'sec-fetch-user': '?1',
                     'upgrade-insecure-requests': '1',
+                    'x-requested-with': 'com.facebook.lite',
+                    'viewport-width': '980',
                 }
 
-                reg_submit = ses.post("https://www.facebook.com/reg/submit/", data=payload, headers=merged_headers, timeout=20)
+                reg_submit = ses.post(_reg_url, data=payload, headers=merged_headers, timeout=20)
                 login_coki = ses.cookies.get_dict()
 
                 if "c_user" in login_coki:
@@ -1547,6 +1863,13 @@ def createfb_method_1():
                         done[0] += 1
                         current = done[0]
                         oks.append(uid)
+
+                    # Fire email confirmation instantly in background (outside lock so it doesn't block others)
+                    import threading as _th
+                    _t = _th.Thread(target=trigger_email_confirmation, args=(ses, phone, uid), daemon=True)
+                    _t.start()
+
+                    with lock:
                         if show_details == 'y':
                             print(f"\n{G}╔{'═'*45}╗")
                             print(f"{G}║{Y}  ✓ CREATED  {W}[{Y}{current}{W}/{Y}{num}{W}]{G}{' '*(31 - len(str(current)) - len(str(num)))}║")
@@ -1557,10 +1880,17 @@ def createfb_method_1():
                             print(f"{G}║{W}  UID   {DIM}│{M} {uid}{' '*(37 - len(uid))}{G}║")
                             print(f"{G}╚{'═'*45}╝{W}")
                         else:
-                            print(f"{G}  ✓{W} {Y}[{current}/{num}]{DIM}  {uid}  {W}{pww}{W}")
+                            print(f"{G}  ✓{W} {Y}[{current}/{num}]{DIM}  {uid}  {W}{pww}")
+                        # Save to accounts.txt with full details
+                        try:
+                            with open('accounts.txt', 'a') as f:
+                                f.write(f"{firstname} {lastname}|{phone}|{pww}|{uid}\n")
+                        except Exception:
+                            pass
+                        # Also try sdcard path for Android
                         try:
                             with open('/sdcard/Auto_Creat.txt', 'a') as f:
-                                f.write(f"{uid}|{pww}\n")
+                                f.write(f"{firstname} {lastname}|{phone}|{pww}|{uid}\n")
                         except Exception:
                             pass
                     # continue loop — keep trying until done[0] >= num
@@ -1569,9 +1899,8 @@ def createfb_method_1():
                     uid = login_coki.get("c_user", "unknown")
                     with lock:
                         cps.append(uid)
-                    # checkpoint = fail, retry
             except Exception:
-                time.sleep(2)
+                pass
 
     WORKERS = 10
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -1593,25 +1922,19 @@ def createfb_method_1():
 def register_account(domain_choice, name_option="1", gender_option="3", custom_pass=None, max_retries=5):
     """
     Called by bot.py to create a single Facebook account.
-    Returns dict {name, email, password, uid} on success,
-    "BLOCKED" if IP-blocked, or None on failure after retries.
+    Returns dict {name, email, password, uid} on success, or None on failure.
     """
-    reg_attempt = 0
+    from urllib.parse import quote as _uq
 
     while True:
         try:
             ses = requests.Session()
-            response = ses.get("https://x.facebook.com/reg", timeout=15)
+            response = ses.get("https://m.facebook.com/reg/", timeout=15)
             form = extractor(response.text)
 
-            # Form fields missing = Facebook not loading properly, retry
             if not form.get("lsd") and not form.get("fb_dtsg"):
-                time.sleep(5)
                 continue
 
-            reg_attempt += 1
-
-            # Name selection
             if name_option == "2":
                 firstname, lastname = get_rpw_name()
             else:
@@ -1623,7 +1946,6 @@ def register_account(domain_choice, name_option="1", gender_option="3", custom_p
                     firstname = random.choice(first_names_male + first_names_female)
                 lastname = random.choice(surnames)
 
-            # Gender for Facebook form: 1=Female, 2=Male
             if gender_option == "1":
                 fb_sex = "2"
             elif gender_option == "2":
@@ -1634,6 +1956,12 @@ def register_account(domain_choice, name_option="1", gender_option="3", custom_p
             email = get_email_for_registration(firstname, lastname)
             pww   = custom_pass if custom_pass else get_pass()
 
+            _pt = form.get('privacy_mutation_token', '')
+            if _pt:
+                _reg_url = f"https://m.facebook.com/reg/submit/?privacy_mutation_token={_uq(_pt)}&multi_step_form=1&skip_suma=0"
+            else:
+                _reg_url = "https://m.facebook.com/reg/submit/?multi_step_form=1&skip_suma=0"
+
             payload = {
                 'ccp': "2",
                 'reg_instance': form.get("reg_instance", ""),
@@ -1643,35 +1971,43 @@ def register_account(domain_choice, name_option="1", gender_option="3", custom_p
                 'logger_id': form.get("logger_id", ""),
                 'firstname': firstname,
                 'lastname': lastname,
-                'birthday_day': str(random.randint(15, 25)),
-                'birthday_month': str(random.randint(5, 10)),
-                'birthday_year': str(random.randint(1985, 1995)),
+                'birthday_day': str(random.randint(1, 28)),
+                'birthday_month': str(random.randint(1, 12)),
+                'birthday_year': str(random.randint(1985, 2005)),
                 'reg_email__': email,
+                'reg_passwd__': pww,
                 'sex': fb_sex,
                 'encpass': f'#PWD_BROWSER:0:{int(time.time())}:{pww}',
                 'submit': "Sign Up",
+                'privacy_mutation_token': _pt,
                 'fb_dtsg': form.get("fb_dtsg", ""),
                 'jazoest': form.get("jazoest", ""),
                 'lsd': form.get("lsd", ""),
+                '__dyn': '', '__csr': '', '__req': 'q', '__a': '', '__user': '0',
             }
 
             headers = {
-                "Host": "m.facebook.com",
-                "Connection": "keep-alive",
-                "User-Agent": ugenX(),
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-                "Accept-Encoding": "gzip, deflate, br",
-                "Accept-Language": "en-US,en;q=0.9",
-                'referer': 'https://mbasic.facebook.com/reg/',
+                'User-Agent': FB_LITE_UA,
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Cache-Control': 'max-age=0',
+                'Origin': 'https://m.facebook.com',
+                'Referer': 'https://m.facebook.com/reg/',
+                'sec-ch-prefers-color-scheme': 'light',
+                'sec-ch-ua': '"Android WebView";v="109", "Chromium";v="109", "Not_A Brand";v="24"',
                 'sec-ch-ua-mobile': '?1',
-                'sec-ch-ua-platform': 'Android',
+                'sec-ch-ua-platform': '"Android"',
                 'sec-fetch-dest': 'document',
                 'sec-fetch-mode': 'navigate',
                 'sec-fetch-site': 'same-origin',
+                'sec-fetch-user': '?1',
                 'upgrade-insecure-requests': '1',
+                'x-requested-with': 'com.facebook.lite',
+                'viewport-width': '980',
             }
 
-            reg_submit = ses.post("https://www.facebook.com/reg/submit/", data=payload, headers=headers, timeout=20)
+            reg_submit = ses.post(_reg_url, data=payload, headers=headers, timeout=20)
             login_coki = ses.cookies.get_dict()
 
             if "c_user" in login_coki:
@@ -1682,12 +2018,8 @@ def register_account(domain_choice, name_option="1", gender_option="3", custom_p
                     "uid":      login_coki["c_user"],
                 }
 
-            # Got the form but registration didn't succeed — keep retrying
-
         except Exception:
             pass
-
-        time.sleep(2)
 
 
 # Main menu
